@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Scanner{% endblock %}
+
+{% block head %}
+<style>
+  .scanner-wrap .cam-stage {
+    position: relative; width: 100%; background: #000;
+    border-radius: 10px; overflow: hidden; line-height: 0;
+  }
+  .scanner-wrap .cam-stage video {
+    display: block; width: 100%; height: auto; max-height: none; object-fit: contain;
+  }
+  .oval-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .oval-overlay.hidden, .oval-hint.hidden { display: none; }
+  #oval-ring { transition: stroke 0.2s ease; }
+  .oval-hint {
+    position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; line-height: 1.3;
+    color: #fff; font-weight: 600; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,0.85);
+    pointer-events: none;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Attendance Scanner</h1>
+<p class="hint">
+  <strong>Login:</strong> one learner or a group standing together (up to ~2m back) — press Start to scan continuously.
+  <strong>Logout:</strong> one learner at a time — face inside the oval, then press Mark Logout.
+  Keep the room evenly lit and the lens clean.
+</p>
+
+<div class="scanner-tabs">
+  <button type="button" class="tab-btn active" data-mode="login">Login</button>
+  <button type="button" class="tab-btn" data-mode="logout">Logout</button>
+</div>
+
+<div class="scanner-layout">
+  <div class="scanner-wrap">
+    <div class="cam-stage">
+      <video id="video" autoplay playsinline muted></video>
+
+      <svg id="oval-overlay" class="oval-overlay hidden" preserveAspectRatio="xMidYMid meet"
+           xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <mask id="oval-hole">
+            <rect id="oval-mask-bg" fill="white"/>
+            <ellipse id="oval-hole-shape" fill="black"/>
+          </mask>
+        </defs>
+        <rect id="oval-dim" fill="rgba(0,0,0,0.55)" mask="url(#oval-hole)"/>
+        <ellipse id="oval-ring" fill="none" stroke="#ffffff"/>
+      </svg>
+
+      <div id="oval-hint" class="oval-hint hidden">Place your face inside the oval</div>
+    </div>
+
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <div id="result-panel" class="result-panel result-idle">
+      <div id="result-icon">📷</div>
+      <div id="result-text">Waiting for camera…</div>
+    </div>
+
+    <div class="scanner-controls">
+      <button id="toggle-btn" class="btn">Start Scanning</button>
+      <button id="logout-btn" class="btn" style="display:none;">Mark Logout</button>
+    </div>
+  </div>
+
+  <aside class="recent-box">
+    <h3 id="recent-title">Last 10 — Logged In</h3>
+    <div id="recent-log"></div>
+  </aside>
+</div>
+
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+{% endblock %}

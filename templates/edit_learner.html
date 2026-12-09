@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Edit Learner{% endblock %}
+{% block content %}
+<div class="form-wrap wide">
+  <a class="btn btn-secondary btn-sm" href="{{ back_url }}" style="display:inline-block;margin-bottom:16px;">&larr; Back to Learner Details</a>
+
+  <h1>Edit Learner</h1>
+  <p class="hint">
+    LUID cannot be changed: <strong>{{ learner.luid }}</strong>. Changes here update the record for both
+    Admin and Center views — they're the same record.
+  </p>
+
+  <form method="POST">
+    <label>Learner Name</label>
+    <input type="text" name="name" value="{{ learner.name }}" required>
+
+    <label>Roll No</label>
+    <input type="text" name="roll_no" value="{{ learner.roll_no }}" required>
+
+    <label>Learner Email</label>
+    <input type="email" name="email" value="{{ learner.email or '' }}" placeholder="parent-or-learner@example.com">
+
+    {% if is_admin %}
+    <label>Centre</label>
+    <select name="center_uid" required>
+      {% for c in centers %}
+      <option value="{{ c.center_uid }}" {{ 'selected' if c.center_uid == learner.center_uid }}>
+        {{ c.center_uid }} — {{ c.centre_name }}
+      </option>
+      {% endfor %}
+    </select>
+    {% if can_override %}
+    <label style="display:flex;gap:8px;align-items:center;font-weight:normal;">
+      <input type="checkbox" name="allow_duplicate" value="1" style="width:auto;">
+      Allow move even if this face matches a learner in the new centre (twins only)
+    </label>
+    {% endif %}
+    {% else %}
+    <label>Centre</label>
+    <input type="text" value="{{ learner.center_uid }}" disabled>
+    {% endif %}
+
+    <button type="submit">Save Changes</button>
+  </form>
+
+  <hr style="margin:36px 0 24px;border:none;border-top:1px solid rgba(128,128,128,0.3);">
+
+  <h2>Face Data</h2>
+
+  {% if face.count %}
+  <p class="hint" style="margin-top:0;">
+    <strong>{{ face.count }}</strong> face embedding(s) stored · last updated {{ face.last_updated }}.
+  </p>
+  {% else %}
+  <div class="flash flash-error">
+    No face data stored. This learner <strong>cannot punch attendance</strong> until re-enrolled below.
+  </div>
+  {% endif %}
+
+  {% if face_dups %}
+  <div class="flash flash-error">
+    <strong>Duplicate face detected.</strong> This learner's stored face also matches:
+    <ul style="margin:8px 0 0 18px;">
+      {% for d in face_dups %}
+      <li>
+        <a href="{{ d.edit_url }}">{{ d.name }}</a> — LUID {{ d.luid }}, Roll {{ d.roll_no }}
+        ({{ (d.score * 100) | round(1) }}% match)
+      </li>
+      {% endfor %}
+    </ul>
+    <p style="margin:8px 0 0;">
+      One face can currently punch attendance for both. Decide who this face really belongs to,
+      then re-enroll the other learner with their own face, or delete their face data.
+      Live Camera with the learner physically present is the only source that can't be someone else's file.
+    </p>
+  </div>
+  {% endif %}
+
+  <h3>Re-enroll Face <span class="hint" style="font-weight:normal;">(overwrites existing face data)</span></h3>
+  <p class="hint" style="margin-top:0;">
+    All existing embeddings are deleted and replaced with ones from the new source.
+    If the new source has no usable face, or matches another learner, nothing is changed.
+  </p>
+
+  <form method="POST" action="{{ reenroll_url }}" enctype="multipart/form-data"
+        data-confirm="Replace ALL existing face data for {{ learner.name }} ({{ learner.luid }}) with the new source? The old face data will be permanently deleted.">
+    <div class="scanner-tabs" style="margin:0 0 16px;">
+      <button type="button" class="tab-btn enroll-tab-btn active" data-source="file">Upload File</button>
+      <button type="button" class="tab-btn enroll-tab-btn" data-source="drive">Drive Link</button>
+      <button type="button" class="tab-btn enroll-tab-btn" data-source="camera">Live Camera</button>
+    </div>
+
+    <div id="panel-file">
+      <label>New Learner Video</label>
+      <input type="file" name="video" accept="video/*">
+      <p class="hint" style="margin:6px 0 0;">A short video of THIS learner's face, clearly visible.</p>
+    </div>
+
+    <div id="panel-drive" style="display:none;">
+      <label>Google Drive Link</label>
+      <input type="text" name="drive_link" placeholder="https://drive.google.com/file/d/.../view?usp=sharing">
+      <p class="hint" style="margin:6px 0 0;">The Drive file must be shared as "Anyone with the link".</p>
+    </div>
+
+    <div id="panel-camera" style="display:none;">
+      {% include "_face_register_scanner.html" %}
+    </div>
+
+    {% if can_override %}
+    <label style="display:flex;gap:8px;align-items:center;font-weight:normal;margin-top:12px;">
+      <input type="checkbox" name="allow_duplicate" value="1" style="width:auto;">
+      Allow even if this face matches another learner (twins only)
+    </label>
+    {% endif %}
+
+    <button type="submit" id="main-submit-btn">Replace Face Data</button>
+  </form>
+
+  {% if face.count %}
+  <h3 style="margin-top:32px;">Delete Face Data</h3>
+  <p class="hint" style="margin-top:0;">
+    Removes all {{ face.count }} embedding(s). The learner record stays, but they cannot punch
+    attendance until re-enrolled.
+  </p>
+  <form method="POST" action="{{ delete_url }}"
+        onsubmit="return confirm('Permanently delete ALL face data for {{ learner.name|e }} ({{ learner.luid|e }})? They will not be able to punch attendance until re-enrolled.');">
+    <button type="submit" style="background:#dc2626;border-color:#dc2626;">Delete Face Data</button>
+  </form>
+  {% endif %}
+
+  {% if face_audit %}
+  <h3 style="margin-top:32px;">Face Data History</h3>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>When</th><th>Action</th><th>Source</th><th>Embeddings</th><th>By</th></tr></thead>
+      <tbody>
+        {% for a in face_audit %}
+        <tr>
+          <td>{{ a.ts }}</td>
+          <td>{{ a.action }}</td>
+          <td>{{ a.source or '—' }}</td>
+          <td>{{ a.embeddings_before }} &rarr; {{ a.embeddings_after }}</td>
+          <td>{{ a.actor }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<script src="{{ url_for('static', filename='js/face_register.js') }}"></script>
+{% endblock %}
